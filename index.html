@@ -2,13 +2,34 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0d7864">
   <title>KasirKita</title>
+  <style>
+    html,body{height:100%;margin:0}#app{display:block;width:100%;height:100%;border:0}#note{display:none;position:fixed;inset:auto 12px 12px;z-index:5;margin:auto;max-width:440px;padding:12px 15px;border:1px solid #dce5df;border-radius:12px;background:#fff;color:#33443b;font:14px/1.45 system-ui,sans-serif;box-shadow:0 8px 28px #17221b24}#note.show{display:block}
+  </style>
 </head>
 <body>
+  <iframe id="app" title="KasirKita"></iframe>
+  <div id="note" role="status" aria-live="polite"></div>
   <script>
-    window.location.replace('./index%20(1).html' + window.location.search + window.location.hash);
+  (()=>{
+    'use strict';
+    const url='https://lhunndpnbiisshydhxbe.supabase.co';
+    const apiKey='sb_publishable_uwLS1cIZAVeYKvKnJJLR9w_HW4NPH65';
+    const oldName='pembuatan bensol',newName='Staf Bengkel';
+    const frame=document.getElementById('app'),note=document.getElementById('note');
+    const route='./index%20(1).html'+location.search+location.hash;
+    function rename(data){let changed=false;const update=x=>{if(x&&typeof x.department==='string'&&x.department.trim().toLocaleLowerCase('id-ID')===oldName){x.department=newName;changed=true}};(Array.isArray(data?.staff)?data.staff:[]).forEach(update);(Array.isArray(data?.productionJobs)?data.productionJobs:[]).forEach(update);return changed}
+    function migrateLocal(){try{const raw=localStorage.getItem('kasirkita-footwear-v2');if(!raw)return;const data=JSON.parse(raw);if(rename(data))localStorage.setItem('kasirkita-footwear-v2',JSON.stringify(data))}catch{}}
+    function message(text){note.textContent=text;note.classList.add('show')}
+    migrateLocal();
+    frame.src=route;
+    let busy=false,doneUsers=new Set(),retryAfter=0;
+    function getSession(){for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k||!k.endsWith('-auth-token'))continue;try{let v=JSON.parse(localStorage.getItem(k));if(typeof v==='string'&&v.startsWith('base64-'))v=JSON.parse(atob(v.slice(7)));if(v?.access_token&&v?.user?.id)return v}catch{}}return null}
+    async function migrateCloud(){if(busy||Date.now()<retryAfter)return;const session=getSession();if(!session||doneUsers.has(session.user.id)||Number(session.expires_at||0)<Date.now()/1000+10)return;busy=true;try{const headers={apikey:apiKey,Authorization:'Bearer '+session.access_token};const query=url+'/rest/v1/kasirkita_state?select=data&user_id=eq.'+encodeURIComponent(session.user.id);const read=await fetch(query,{headers});if(!read.ok)throw new Error('Gagal membaca data cloud.');const rows=await read.json();if(!Array.isArray(rows)||!rows.length)return;const data=rows[0].data;if(!rename(data)){doneUsers.add(session.user.id);return}message('Memperbarui jenis pekerjaan menjadi “Staf Bengkel”…');const write=await fetch(url+'/rest/v1/kasirkita_state?user_id=eq.'+encodeURIComponent(session.user.id),{method:'PATCH',headers:{...headers,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({data,updated_at:new Date().toISOString()})});if(!write.ok)throw new Error('Belum berhasil memperbarui data cloud.');localStorage.setItem('kasirkita-footwear-v2',JSON.stringify(data));doneUsers.add(session.user.id);message('Jenis pekerjaan sudah diperbarui menjadi “Staf Bengkel”.');frame.contentWindow.location.reload();setTimeout(()=>note.classList.remove('show'),5000)}catch(e){retryAfter=Date.now()+12000;message('Perubahan nama belum tersimpan. Periksa koneksi lalu muat ulang halaman.')}finally{busy=false}}
+    setInterval(migrateCloud,1800);
+  })();
   </script>
-  <noscript><a href="./index%20(1).html">Buka KasirKita</a></noscript>
 </body>
 </html>

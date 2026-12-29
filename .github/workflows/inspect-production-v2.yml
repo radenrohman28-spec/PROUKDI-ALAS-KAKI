@@ -1,0 +1,27 @@
+name: Inspect production demo integration
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/inspect-production-v2.yml']
+permissions:
+  contents: write
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read source integration points only
+        run: |
+          node <<'NODE'
+          const fs=require('fs'),s=fs.readFileSync('demo-app.html','utf8'),w=fs.readFileSync('demo.html','utf8');
+          function part(key,size=1800){let i=s.indexOf(key);return i<0?'NOT FOUND':s.slice(Math.max(0,i-30),i+size)}
+          let a={routes:part('routes=',1500),main:part('function mainContent(',1900),persist:part('function persist(',550),initial:part('initial=',3600),nav:part('function navItem(',700)};
+          let b={render:part('function render(',4500),action:part('function handleAction(',850),productType:part('function productType(',650),boot:s.slice(-3400),wrapper:w.slice(-1800)};
+          for(const [i,data] of [[1,a],[2,b]]){let text=JSON.stringify(data,null,2).replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,'[TOKEN]').replace(/sb_(?:secret|publishable)_[A-Za-z0-9_-]+/g,'[KEY]');fs.mkdirSync('.diagnostics',{recursive:true});fs.writeFileSync('.diagnostics/production-v2-inspect-'+i+'.json',text+'\n')}
+          NODE
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .diagnostics/production-v2-inspect-*.json
+          git diff --cached --quiet || (git commit -m 'Record source-only demo integration points [skip ci]' && git pull --rebase origin main && git push)

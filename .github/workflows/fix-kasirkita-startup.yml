@@ -1,0 +1,53 @@
+name: Repair KasirKita startup safely
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/fix-kasirkita-startup.yml'
+      - '.github/scripts/fix-kasirkita-startup.cjs'
+      - '.github/scripts/test-kasirkita-startup.cjs'
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: kasirkita-startup-repair
+  cancel-in-progress: false
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      STARTUP_DEPS: ${{ github.workspace }}/../kasirkita-startup-deps
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install pinned public browser libraries in temporary directory
+        run: npm install --prefix "$STARTUP_DEPS" --no-audit --no-fund --ignore-scripts @supabase/supabase-js@2.121.0 playwright@1.66.1
+      - name: Install isolated Chromium
+        run: node "$STARTUP_DEPS/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Patch startup without changing production or database logic
+        run: node .github/scripts/fix-kasirkita-startup.cjs
+      - name: Test desktop, phone, blocked network, and timeout recovery without live accounts
+        run: node .github/scripts/test-kasirkita-startup.cjs
+      - name: Commit only after all isolated browser tests pass
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add kasirkita-app-original.html assets/vendor/supabase-2.121.0.js assets/vendor/supabase-LICENSE.txt .diagnostics/kasirkita-startup-result.json
+          git commit -m 'Fix KasirKita startup: self-host login library and bound session initialization'
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - name: Publish updated GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
+      - name: Preserve diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kasirkita-startup-checks
+          path: .diagnostics/kasirkita-startup-result.json
+          if-no-files-found: ignore

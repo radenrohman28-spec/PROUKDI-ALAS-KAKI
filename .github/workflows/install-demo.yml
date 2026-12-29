@@ -1,0 +1,63 @@
+name: Publish isolated no-login KasirKita demo
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/install-demo.yml'
+      - '.github/scripts/build-demo.cjs'
+      - '.github/scripts/test-demo.cjs'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: kasirkita-demo-install
+  cancel-in-progress: false
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DEMO_DEPS: ${{ github.workspace }}/../kasirkita-demo-deps
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install isolated browser test dependency
+        run: npm install --prefix "$DEMO_DEPS" --no-audit --no-fund --ignore-scripts playwright@1.66.1
+      - name: Prepare Chromium
+        run: node "$DEMO_DEPS/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Generate demo copies without altering authenticated files
+        run: node .github/scripts/build-demo.cjs
+      - name: Verify no-login navigation and isolated storage at desktop and phone widths
+        run: node .github/scripts/test-demo.cjs
+      - name: Commit verified demo and make main link open demo directly
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html demo.html demo-app.html .diagnostics/demo-result.json .diagnostics/demo-original-hashes.json
+          git commit -m 'Open isolated sample-data production demo directly without login'
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - name: Request publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
+      - name: Record failed test report without publishing demo files
+        if: failure()
+        run: |
+          if [ -f .diagnostics/demo-result.json ]; then
+            git reset
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add .diagnostics/demo-result.json
+            git diff --cached --quiet || (git commit -m 'Record isolated demo test result [skip ci]' && git pull --rebase origin main && git push)
+          fi
+      - name: Preserve test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kasirkita-demo-checks
+          path: .diagnostics/demo-result.json
+          if-no-files-found: ignore

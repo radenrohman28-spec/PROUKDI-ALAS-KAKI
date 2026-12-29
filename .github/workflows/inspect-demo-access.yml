@@ -1,0 +1,29 @@
+name: Inspect demo access safely
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/inspect-demo-access.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect public source only
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs=require('fs');
+          const s=fs.readFileSync('kasirkita-app-original.html','utf8'),w=fs.readFileSync('index (1).html','utf8');
+          const redact=t=>t.replace(/sb_(?:publishable|secret)_[A-Za-z0-9_-]+/g,'[KEY]').replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,'[TOKEN]');
+          const excerpt=(source,needle,n)=>{const i=source.indexOf(needle);return i<0?'NOT FOUND: '+needle:source.slice(Math.max(0,i-100),i+n)};
+          const reports=[{functions:[...s.matchAll(/\bfunction\s+(\w+)\s*\(/g)].map(m=>m[1]),storage:excerpt(s,'LOCAL_DB_KEY',1200),load:excerpt(s,'function load(',2200),render:excerpt(s,'function render(',1100)}, {tail:s.slice(-3600),queue:excerpt(s,'function queueCloudSave(',1400),cloudState:excerpt(s,'const cloudState',1000)}, {wrapperTail:w.slice(-5200),localCalls:[...s.matchAll(/.{0,65}(?:localStorage|sessionStorage|indexedDB|fetch\(|sendBeacon|WebSocket|XMLHttpRequest).{0,100}/g)].map(m=>m[0]).slice(0,45)}];
+          fs.mkdirSync('.diagnostics',{recursive:true});reports.forEach((r,i)=>fs.writeFileSync('.diagnostics/demo-inspect-'+(i+1)+'.json',redact(JSON.stringify(r,null,2))+'\n'));
+          NODE
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .diagnostics/demo-inspect-*.json
+          git diff --cached --quiet || (git commit -m 'Record source-only demo integration inspection [skip ci]' && git pull --rebase origin main && git push)

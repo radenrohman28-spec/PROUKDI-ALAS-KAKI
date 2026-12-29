@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"><script>(function(){var raw;try{raw=window.localStorage}catch(e){}var cache={},known=['kasirkita-demo-footwear-v2'];function check(key){key=String(key);if(!key.startsWith('kasirkita-demo-'))throw Error('Penyimpanan di luar demo tidak diizinkan');return key}function keys(){return known.filter(function(key){return api.getItem(key)!==null})}var api={getItem:function(key){key=check(key);try{return raw?raw.getItem(key):(cache[key]??null)}catch(e){return cache[key]??null}},setItem:function(key,value){key=check(key);if(!known.includes(key))known.push(key);cache[key]=String(value);try{if(raw)raw.setItem(key,String(value))}catch(e){}},removeItem:function(key){key=check(key);delete cache[key];try{if(raw)raw.removeItem(key)}catch(e){}},clear:function(){known.forEach(function(key){api.removeItem(key)})},key:function(index){return keys()[Number(index)]??null}};Object.defineProperty(api,'length',{get:function(){return keys().length}});window.kasirDemoStorage=api})();</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f5f7f8">
+  <title>KasirKita</title>
+  <style>
+    html,body{height:100%;margin:0;background:#f5f7f8}#app{position:fixed;inset:0;display:block;width:100%;height:100dvh;border:0;background:#f5f7f8}#notice{display:none;position:fixed;inset:auto 12px 12px;z-index:5;margin:auto;max-width:440px;padding:12px 15px;border:1px solid #dce5df;border-radius:12px;background:#fff;color:#33443b;font:14px/1.45 system-ui,sans-serif;box-shadow:0 8px 28px #17221b24}#notice.show{display:block}
+  </style>
+<style>/* Existing production UI is retained; this strip distinguishes local sample data. */#demo-banner{position:fixed;inset:0 0 auto;z-index:100000;min-height:76px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:#fff4d6;border-bottom:1px solid #e2bf68;color:#4d3a12;font:14px/1.35 system-ui,sans-serif}#demo-banner div{min-width:0}#demo-banner strong,#demo-banner span{display:block}#demo-banner span{font-size:12px;margin-top:3px}#demo-reset{font:600 13px system-ui,sans-serif;min-height:44px;max-width:110px;padding:8px 12px;border:1px solid #a37d23;border-radius:9px;background:#fff;color:#4d3a12;cursor:pointer}#demo-reset:focus-visible{outline:3px solid #4d3a12;outline-offset:2px}iframe#app{position:fixed!important;inset:76px 0 0!important;width:100%!important;height:calc(100dvh - 76px)!important;border:0}@media(max-width:380px){#demo-banner{padding:8px;gap:6px}#demo-banner span{font-size:11px}}</style></head>
+<body><header id="demo-banner" role="banner"><div><strong>DEMO TANPA LOGIN</strong><span>Data contoh • hanya di perangkat ini • bukan data usaha asli</span></div><button type="button" id="demo-reset">Ulangi demo</button></header>
+  <iframe id="app" title="KasirKita"></iframe>
+  <div id="notice" role="status" aria-live="polite"></div>
+  <script>
+  (()=>{
+    'use strict';
+    const projectUrl='https://lhunndpnbiisshydhxbe.supabase.co';
+    const publishableKey='sb_publishable_uwLS1cIZAVeYKvKnJJLR9w_HW4NPH65';
+    const appFrame=document.getElementById('app');
+    const notice=document.getElementById('notice');
+    const source='./demo-app.html'+location.search+location.hash;
+    const oldNames=new Set(['pembuatan bensol','staf bengkel']);
+    const newName='Tukang Bensol';
+    const migratedUsers=new Set();
+    const menuGroups=[['Produksi & pekerja',['recipes','staff']],['Bahan & persediaan',['products','purchases','stocktake']],['Penjualan & laporan',['pos','history','reports']],['Pengaturan',['settings']]];
+    const primaryTabs=[['dashboard','Ringkasan'],['recipes','Produksi'],['staff','Staf'],['pos','Jual']];
+    let busy=false;
+    function showNotice(text){notice.textContent=text;notice.classList.add('show')}
+    function renameStaff(data){let changed=false;const move=person=>{const label=String(person?.department||'').trim().toLocaleLowerCase('id-ID');if(oldNames.has(label)){person.department=newName;changed=true}};(Array.isArray(data?.staff)?data.staff:[]).forEach(move);(Array.isArray(data?.productionJobs)?data.productionJobs:[]).forEach(move);return changed}
+    function migrateLocal(){try{const raw=kasirDemoStorage.getItem('kasirkita-demo-footwear-v2');if(!raw)return false;const data=JSON.parse(raw);if(!renameStaff(data))return false;kasirDemoStorage.setItem('kasirkita-demo-footwear-v2',JSON.stringify(data));return true}catch{return false}}
+    function sessionFromStorage(){for(let i=0;i<kasirDemoStorage.length;i++){const key=kasirDemoStorage.key(i);if(!key?.endsWith('-auth-token'))continue;try{let value=JSON.parse(kasirDemoStorage.getItem(key));if(typeof value==='string'&&value.startsWith('base64-'))value=JSON.parse(atob(value.slice(7)));if(value?.access_token&&value?.user?.id)return value}catch{}}return null}
+    async function migrateCloud(){if(busy)return;const session=sessionFromStorage();if(!session||migratedUsers.has(session.user.id))return;const expiry=Number(session.expires_at||0);if(expiry&&expiry<Date.now()/1000+5)return;busy=true;try{const headers={apikey:publishableKey,Authorization:'Bearer '+session.access_token};const endpoint=projectUrl+'/rest/v1/kasirkita_state?select=data&user_id=eq.'+encodeURIComponent(session.user.id);const response=await fetch(endpoint,{headers});if(!response.ok)throw new Error('Gagal membaca data usaha.');const rows=await response.json();if(!Array.isArray(rows)||rows.length===0){migratedUsers.add(session.user.id);return}const data=rows[0]?.data;if(!renameStaff(data)){migratedUsers.add(session.user.id);return}showNotice('Memindahkan pekerja lama ke “Tukang Bensol”…');const saved=await fetch(projectUrl+'/rest/v1/kasirkita_state?user_id=eq.'+encodeURIComponent(session.user.id),{method:'PATCH',headers:{...headers,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({data,updated_at:new Date().toISOString()})});if(!saved.ok)throw new Error('Gagal menyimpan perubahan.');kasirDemoStorage.setItem('kasirkita-demo-footwear-v2',JSON.stringify(data));migratedUsers.add(session.user.id);showNotice('Menu lama dihapus. Pekerja dan riwayatnya tetap ada di “Tukang Bensol”.');if(appFrame.contentWindow?.location?.href!=='about:blank')appFrame.contentWindow.location.reload();setTimeout(()=>notice.classList.remove('show'),5000)}catch{showNotice('Pembaruan data belum tersimpan. Periksa koneksi internet lalu muat ulang halaman.')}finally{busy=false}}
+    function appStyle(){return `
+      .dashboard-kpis .stat.kasir-due-trigger{cursor:pointer;transition:transform .16s ease,box-shadow .16s ease}
+      .dashboard-kpis .stat.kasir-due-trigger:hover{transform:translateY(-2px);box-shadow:0 8px 20px #18392c18}
+      .dashboard-kpis .stat.kasir-due-trigger:focus-visible{outline:3px solid #477ff1;outline-offset:2px}
+      .kasir-due-overlay{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:#17262072}
+      .kasir-due-panel{width:min(100%,520px);max-height:min(85dvh,760px);overflow:auto;padding:18px;border:1px solid #e8eded;border-radius:22px;background:#fff;box-shadow:0 24px 70px #0e261e38}
+      .kasir-due-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:14px;border-bottom:1px solid #edf0f0}
+      .kasir-due-title{margin:0;color:#22322e;font-size:20px;font-weight:750;letter-spacing:-.02em}
+      .kasir-due-subtitle{margin:5px 0 0;color:#75817e;font-size:13px}
+      .kasir-due-total{margin-top:12px;color:#1b7259;font-size:16px;font-weight:750}
+      .kasir-due-close{display:grid;width:42px;height:42px;flex:none;place-items:center;border:1px solid #e4e9e7;border-radius:13px;background:#f7f9f8;color:#34423e;font-size:22px;cursor:pointer}
+      .kasir-due-list{display:grid;gap:8px;margin-top:14px}
+      .kasir-due-worker{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:68px;padding:10px;border:1px solid #e7eeea;border-radius:15px;background:#fff;text-align:left;cursor:pointer}
+      .kasir-due-worker:hover{border-color:#91c9b1;background:#f8fcf9}
+      .kasir-due-avatar{display:grid;width:42px;height:42px;place-items:center;border-radius:13px;background:#eaf4ed;color:#27644d;font-weight:750}
+      .kasir-due-worker-name{display:block;color:#25332f;font-size:14px;font-weight:700}
+      .kasir-due-worker-role{display:block;margin-top:3px;color:#78847f;font-size:11px}
+      .kasir-due-worker-amount{color:#b4542b;font-size:13px;font-weight:750;text-align:right}
+      .kasir-due-empty{padding:26px 10px;color:#697771;text-align:center;font-size:14px}
+      .kasir-due-foot{margin:12px 0 0;color:#7a8681;font-size:11px;line-height:1.5}
+      @media(max-width:760px){
+        html,body{background:#f3f5f7!important}
+        .main{padding-bottom:calc(82px + env(safe-area-inset-bottom))!important}
+        .topbar{position:sticky;top:0;z-index:12;min-height:58px!important;background:#fff!important;border-bottom:1px solid #e8ecee}
+        .top-right{gap:8px!important}.avatar{width:34px!important;height:34px!important}
+        .mode-strip{padding:8px 13px!important;background:#f0f4ef!important;font-size:10px!important;border-bottom:1px solid #e4eae5}
+        .cloud-strip-actions{gap:6px!important}.cloud-strip-actions button{min-height:32px;padding:5px 8px!important;font-size:10px!important}
+        .content{padding:14px 12px 25px!important}
+        .dashboard-heading h1{font-size:24px!important;letter-spacing:-.04em}
+        .dashboard-heading p{font-size:12px!important;line-height:1.45}
+        .dashboard-heading .action-row{gap:8px!important}.dashboard-heading .action-row .btn{min-height:44px;justify-content:center;font-size:11px!important}
+        .dashboard-demo-note{border-radius:14px!important;margin-bottom:11px!important}
+        .dashboard-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important}
+        .stat{min-height:105px;border-radius:16px!important;background:#fff}
+        .dashboard-finance{overflow:hidden;border-radius:17px!important}
+        .dashboard-finance-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+        .dashboard-finance-grid>div:nth-child(3){grid-column:1/-1}
+        nav.bottom-nav{display:none!important}
+        .mobile-app-nav{position:fixed;right:0;bottom:0;left:0;z-index:18;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:5px 5px calc(5px + env(safe-area-inset-bottom));border-top:1px solid #e6ebeb;background:rgba(255,255,255,.98)}
+        .mobile-app-nav .mobile-tab{display:grid;min-width:0;min-height:56px;place-content:center;justify-items:center;gap:3px;padding:4px 1px;border:0;border-radius:12px;background:transparent;color:#758084;text-align:center;font-size:10px;font-weight:600}
+        .mobile-app-nav .mobile-tab svg{width:20px;height:20px}
+        .mobile-app-nav .mobile-tab.active{background:#edf4ee;color:#245d4a;font-weight:750}
+        .mobile-home-menu{display:grid;gap:12px;margin:14px 0 16px}
+        .mobile-menu-intro{padding:0 2px 1px}.mobile-menu-intro h2{font-size:17px!important}.mobile-menu-intro p{margin-top:3px;color:#778589;font-size:11px}
+        .mobile-menu-group{padding:13px 11px 9px;border:1px solid #e9eeee;border-radius:17px;background:#fff;box-shadow:0 3px 14px #1b3b3210}
+        .mobile-menu-group h3{margin:0 0 9px 2px;font-size:14px!important;letter-spacing:-.015em}
+        .mobile-menu-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px 2px}
+        .mobile-menu-tile{display:flex;min-width:0;min-height:88px;flex-direction:column;align-items:center;justify-content:flex-start;gap:7px;padding:4px 2px 7px;border:0;border-radius:12px;background:transparent;color:#3c484c;text-align:center;cursor:pointer}
+        .mobile-menu-icon{display:grid;width:48px;height:48px;flex:none;place-items:center;border-radius:15px;background:#477ff1;color:#fff;box-shadow:inset 0 -3px 0 #00000010}
+        .mobile-menu-tile:nth-child(4n+2) .mobile-menu-icon{background:#0eac86}
+        .mobile-menu-tile:nth-child(4n+3) .mobile-menu-icon{background:#f1a51c}
+        .mobile-menu-tile:nth-child(4n) .mobile-menu-icon{background:#258fc5}
+        .mobile-menu-icon svg{width:23px;height:23px;color:#fff;stroke:currentColor}
+        .mobile-menu-label{display:block;max-width:100%;min-height:27px;font-size:10px;line-height:1.25;overflow-wrap:anywhere}
+        .mobile-menu-sheet{position:fixed;inset:0;z-index:30;display:grid;align-items:end}
+        .mobile-menu-backdrop{position:absolute;inset:0;border:0;background:#15272266}
+        .mobile-menu-panel{position:relative;max-height:84dvh;overflow:auto;padding:16px 12px calc(18px + env(safe-area-inset-bottom));border-radius:20px 20px 0 0;background:#f3f5f7;box-shadow:0 -12px 40px #132b2925}
+        .mobile-menu-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:1px 3px 12px}
+        .mobile-menu-sheet-head h2{font-size:19px!important}.mobile-menu-sheet-head p{margin-top:2px;color:#778589;font-size:11px}
+        .mobile-menu-close{display:grid;width:40px;height:40px;flex:none;place-items:center;border:1px solid #e2e8e8;border-radius:13px;background:#fff;font-size:20px}
+        .mobile-menu-panel .mobile-menu-home{margin:0}
+        .mobile-menu-panel .mobile-menu-group{margin-bottom:10px}
+        .mobile-cart{bottom:calc(72px + env(safe-area-inset-bottom))!important}
+      }
+      @media(max-width:390px){.mobile-menu-tile{min-height:84px}.mobile-menu-icon{width:45px;height:45px;border-radius:14px}.mobile-menu-label{font-size:9.5px}.mobile-menu-group{padding-inline:9px}}
+      @media(min-width:761px){.mobile-app-nav,.mobile-home-menu,.mobile-menu-sheet{display:none!important}}
+    `}
+    function buttonMap(doc){return new Map([...doc.querySelectorAll('.sidebar .nav-list .nav-btn[data-page]')].map(button=>[button.dataset.page,button]))}
+    function makeTile(doc,source){const tile=source.cloneNode(true);tile.classList.remove('nav-btn','active');tile.classList.add('mobile-menu-tile');tile.removeAttribute('aria-current');tile.dataset.mobileMenuTile='1';const icon=tile.querySelector('svg');const label=tile.querySelector('span');if(icon){const wrap=doc.createElement('span');wrap.className='mobile-menu-icon';icon.replaceWith(wrap);wrap.append(icon)}if(label){label.className='mobile-menu-label'}return tile}
+    function addGroups(doc,container,buttons){for(const [title,ids] of menuGroups){const section=doc.createElement('section');section.className='mobile-menu-group';const heading=doc.createElement('h3');heading.textContent=title;const grid=doc.createElement('div');grid.className='mobile-menu-grid';for(const id of ids){const source=buttons.get(id);if(source)grid.append(makeTile(doc,source))}if(grid.childElementCount){section.append(heading,grid);container.append(section)}}}
+    function createHomeMenu(doc,buttons){const menu=doc.createElement('section');menu.className='mobile-home-menu';menu.setAttribute('aria-label','Menu utama KasirKita');const intro=doc.createElement('div');intro.className='mobile-menu-intro';const title=doc.createElement('h2');title.textContent='Menu KasirKita';const sub=doc.createElement('p');sub.textContent='Pilih bagian usaha yang ingin dibuka.';intro.append(title,sub);menu.append(intro);addGroups(doc,menu,buttons);return menu}
+    function createNav(doc,root,buttons){const nav=doc.createElement('nav');nav.className='mobile-app-nav';nav.setAttribute('aria-label','Navigasi utama');const activePage=doc.querySelector('.sidebar .nav-list .nav-btn.active')?.dataset.page;for(const [id,label] of primaryTabs){const source=buttons.get(id);if(!source)continue;const tab=source.cloneNode(true);tab.classList.remove('nav-btn');tab.classList.add('mobile-tab');tab.removeAttribute('aria-current');const text=tab.querySelector('span');if(text)text.textContent=label;nav.append(tab)}const menuSource=buttons.get('settings');if(menuSource){const tab=menuSource.cloneNode(true);tab.classList.remove('nav-btn','active');if(!primaryTabs.some(([id])=>id===activePage))tab.classList.add('active');tab.classList.add('mobile-tab');tab.removeAttribute('data-action');tab.removeAttribute('data-page');tab.removeAttribute('aria-current');tab.dataset.mobileMenuToggle='1';const text=tab.querySelector('span');if(text)text.textContent='Menu';nav.append(tab)}root.append(nav)}
+    function createMenuSheet(doc,root,buttons){const sheet=doc.createElement('div');sheet.className='mobile-menu-sheet';sheet.dataset.mobileMenuSheet='1';const backdrop=doc.createElement('button');backdrop.className='mobile-menu-backdrop';backdrop.type='button';backdrop.setAttribute('aria-label','Tutup menu');backdrop.dataset.mobileMenuClose='1';const panel=doc.createElement('div');panel.className='mobile-menu-panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','Semua menu KasirKita');const head=doc.createElement('div');head.className='mobile-menu-sheet-head';const text=doc.createElement('div');const title=doc.createElement('h2');title.textContent='Semua menu';const sub=doc.createElement('p');sub.textContent='Pilih fitur KasirKita';text.append(title,sub);const close=doc.createElement('button');close.type='button';close.className='mobile-menu-close';close.textContent='×';close.setAttribute('aria-label','Tutup menu');close.dataset.mobileMenuClose='1';head.append(text,close);const groups=doc.createElement('div');groups.className='mobile-menu-home';addGroups(doc,groups,buttons);panel.append(head,groups);sheet.append(backdrop,panel);root.append(sheet)}
+    function setupMobileActions(doc){if(doc.documentElement.dataset.kasirMobileActions)return;doc.documentElement.dataset.kasirMobileActions='1';doc.addEventListener('click',event=>{const toggle=event.target.closest?.('[data-mobile-menu-toggle]');if(toggle){event.preventDefault();const root=doc.querySelector('.app');if(!root)return;const existing=root.querySelector('[data-mobile-menu-sheet]');if(existing)existing.remove();else createMenuSheet(doc,root,buttonMap(doc));return}if(event.target.closest?.('[data-mobile-menu-close]')){doc.querySelector('[data-mobile-menu-sheet]')?.remove();return}if(event.target.closest?.('[data-mobile-menu-sheet] .mobile-menu-tile'))setTimeout(()=>doc.querySelector('[data-mobile-menu-sheet]')?.remove(),0)},true)}
+    function installDueWageShortcut(doc){
+      if(doc.documentElement.dataset.kasirSummaryDetails)return;
+      doc.documentElement.dataset.kasirSummaryDetails='1';
+      const style=doc.createElement('style');
+      style.id='kasir-summary-details-style';
+      style.textContent='.dashboard-kpis .stat.kasir-summary-trigger{position:relative;cursor:pointer;transition:transform .16s ease,box-shadow .16s ease}.dashboard-kpis .stat.kasir-summary-trigger:hover{transform:translateY(-2px);box-shadow:0 8px 20px #18392c18}.dashboard-kpis .stat.kasir-summary-trigger:focus-visible{outline:3px solid #477ff1;outline-offset:2px}.dashboard-kpis .stat.kasir-summary-trigger:after{content:"Ketuk untuk rincian  ›";position:absolute;right:11px;bottom:8px;color:#77847f;font-size:9px;font-weight:650}.kasir-summary-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;min-height:66px;padding:10px;border:1px solid #e7eeea;border-radius:15px;background:#fff;color:#25332f;text-align:left;cursor:pointer}.kasir-summary-row:hover{border-color:#91c9b1;background:#f8fcf9}.kasir-summary-row-main{min-width:0}.kasir-summary-row-title{display:block;font-size:13px;font-weight:750;line-height:1.35}.kasir-summary-row-meta{display:block;margin-top:4px;color:#78847f;font-size:10px;line-height:1.45;overflow-wrap:anywhere}.kasir-summary-row-value{color:#34463e;font-size:12px;font-weight:750;text-align:right}.kasir-summary-empty{padding:25px 10px;color:#697771;text-align:center;font-size:13px;line-height:1.5}.kasir-summary-total{display:flex;flex-wrap:wrap;justify-content:space-between;gap:7px;margin-top:12px;color:#718079;font-size:11px}.kasir-summary-total b{color:#1b7259;font-size:13px}.kasir-summary-foot{margin:12px 0 0;color:#7a8681;font-size:10px;line-height:1.5}@media(max-width:760px){.kasir-summary-row{min-height:64px;padding:9px}.kasir-summary-panel{width:100%;max-height:84dvh;padding:16px 13px calc(16px + env(safe-area-inset-bottom));border-radius:21px 21px 0 0}}';
+      doc.head.append(style);
+      const script=doc.createElement('script');
+      script.textContent=`(()=>{
+        if(document.documentElement.dataset.kasirSummaryDetailsLogic)return;
+        document.documentElement.dataset.kasirSummaryDetailsLogic='1';
+        const labels=[['Pekerjaan berjalan','running'],['Bahan dalam proses','wip'],['Barang jadi tersedia','finished'],['Sisa upah terutang','wages']];
+        const close=()=>document.getElementById('kasir-summary-overlay')?.remove();
+        const staffFor=job=>(db.staff||[]).find(person=>person.id===job.staffId)||
+          (db.staff||[]).find(person=>String(person.name||'').trim().toLocaleLowerCase('id-ID')===String(job.employee||'').trim().toLocaleLowerCase('id-ID'));
+        function activeJobs(){return [...(db.productionJobs||[])].filter(job=>Number(job.completedQty||0)<Number(job.plannedQty||0)).sort((a,b)=>new Date(b.date)-new Date(a.date))}
+        function buildDetails(key){
+          const jobs=activeJobs();let title='',subtitle='',totalLabel='',totalValue='',rows=[],empty='Belum ada rincian untuk ditampilkan.';
+          if(key==='running'){
+            title='Pekerjaan berjalan';subtitle=jobs.length+' pekerjaan belum selesai.';totalLabel='Jumlah pekerjaan berjalan';totalValue=String(jobs.length)+' pekerjaan';empty='Tidak ada pekerjaan yang sedang berjalan.';
+            rows=jobs.map(job=>{const worker=staffFor(job),planned=Number(job.plannedQty)||0,done=Number(job.completedQty)||0,remaining=Math.max(0,planned-done),unit=job.outputUnit||'unit';return{title:job.outputName||job.recipeName||'Pekerjaan produksi',meta:(worker?.name||job.employee||'Staf belum dipilih')+' · '+(job.department||worker?.department||'Bagian belum diisi')+' · '+(typeof jobStatus==='function'?jobStatus(job):'Dalam proses')+' · Selesai '+fmt(done)+' / '+fmt(planned)+' '+unit+', sisa '+fmt(remaining)+' '+unit,value:fmt(remaining)+' '+unit,target:'production',id:job.id}});
+          }else if(key==='wip'){
+            title='Bahan dalam proses';subtitle='Estimasi nilai bahan dan biaya terkait untuk target produksi yang belum selesai.';const total=Math.round(jobs.reduce((sum,job)=>{const planned=Math.max(Number(job.plannedQty)||0,.001),remaining=Math.max(0,(Number(job.plannedQty)||0)-(Number(job.completedQty)||0));return sum+(Number(jobMaterialsValue(job))||0)*remaining/planned+Math.max(0,(Number(jobDailyLabor(job))||0)-(Number(job.dailyWageHppAllocated)||0))},0));totalLabel='Estimasi nilai dalam proses';totalValue=IDR(total);empty='Belum ada bahan yang tercatat dalam pekerjaan berjalan.';
+            rows=jobs.map(job=>{const planned=Math.max(Number(job.plannedQty)||0,.001),remaining=Math.max(0,(Number(job.plannedQty)||0)-(Number(job.completedQty)||0)),ratio=remaining/planned,materials=Array.isArray(job.materials)?job.materials:[],names=materials.map(material=>{const product=(db.products||[]).find(item=>item.id===material.productId),name=material.name||product?.name||'Bahan';const qty=Number(material.baseQty)>0?Number(material.baseQty)*ratio:Number(material.qtyPerOutput||0)*Number(material.factor||1)*remaining;return name+(qty>0?' · '+fmt(qty)+' '+(material.baseUnit||product?.baseUnit||material.unitName||'unit'):'')});const materialCost=(Number(jobMaterialsValue(job))||0)*ratio,dailyCost=Math.max(0,(Number(jobDailyLabor(job))||0)-(Number(job.dailyWageHppAllocated)||0));return{title:job.outputName||job.recipeName||'Pekerjaan produksi',meta:(names.length?names.join(' · '):'Rincian pemakaian bahan belum tersedia')+' · Sisa target '+fmt(remaining)+' '+(job.outputUnit||'unit'),value:IDR(Math.round(materialCost+dailyCost)),target:'production',id:job.id}});
+          }else if(key==='finished'){
+            const products=(db.products||[]).filter(product=>isFinishedProduct(product)&&productBaseStock(product)>0);title='Barang jadi tersedia';subtitle=products.length+' jenis barang mempunyai stok.';totalLabel='Total stok (setara pasang)';totalValue=fmt(products.reduce((sum,product)=>sum+pairsInStock(product),0))+' pasang · HPP '+IDR(products.reduce((sum,product)=>sum+(Number(product.cost)||0)*productBaseStock(product),0));empty='Belum ada stok barang jadi tersedia.';
+            rows=products.map(product=>{const unit=product.baseUnit||'unit',variants=(product.variants||[]).filter(variant=>Number(variant.stock)>0).map(variant=>variantLabel(variant)+': '+fmt(variant.stock)+' '+unit);const pairCount=pairsInStock(product);return{title:product.name||'Barang jadi',meta:(product.category||'Barang jadi')+' · '+fmt(productBaseStock(product))+' '+unit+(pairCount>0?' · setara '+fmt(pairCount)+' pasang':'')+(variants.length?' · '+variants.join(', '):''),value:IDR(Math.round((Number(product.cost)||0)*productBaseStock(product)))+' HPP',target:'inventory',id:product.id}});
+          }else{
+            title='Sisa upah terutang';const dueRows=(db.staff||[]).map(person=>({staff:person,summary:staffSummary(person)})).filter(row=>Number(row.summary.due)>0).sort((a,b)=>b.summary.due-a.summary.due);subtitle=dueRows.length+' pekerja memiliki sisa upah belum dibayar.';totalLabel='Total upah belum dibayar';totalValue=IDR(dueRows.reduce((sum,row)=>sum+row.summary.due,0));empty='Tidak ada sisa upah terutang saat ini.';
+            rows=dueRows.map(row=>({title:row.staff.name||'Nama staf',meta:(row.staff.department||'Bagian belum diisi')+' · '+row.summary.jobs.filter(job=>jobDue(job)>0).length+' pekerjaan belum lunas',value:IDR(row.summary.due),target:'staff',id:row.staff.id}));
+          }
+          return{title,subtitle,totalLabel,totalValue,rows,empty};
+        }
+        window.kasirOpenSummaryDetails=function(key){
+          close();const data=buildDetails(key),overlay=document.createElement('div');overlay.id='kasir-summary-overlay';overlay.className='kasir-due-overlay';
+          const panel=document.createElement('section');panel.className='kasir-due-panel kasir-summary-panel';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby','kasir-summary-title');
+          const head=document.createElement('div');head.className='kasir-due-head';const titleWrap=document.createElement('div');const heading=document.createElement('h2');heading.id='kasir-summary-title';heading.className='kasir-due-title';heading.textContent=data.title;const sub=document.createElement('p');sub.className='kasir-due-subtitle';sub.textContent=data.subtitle;titleWrap.append(heading,sub);
+          const closeButton=document.createElement('button');closeButton.type='button';closeButton.className='kasir-due-close';closeButton.setAttribute('aria-label','Tutup rincian');closeButton.dataset.kasirSummaryClose='1';closeButton.textContent='×';head.append(titleWrap,closeButton);panel.append(head);
+          const total=document.createElement('div');total.className='kasir-summary-total';const totalName=document.createElement('span');totalName.textContent=data.totalLabel;const totalVal=document.createElement('b');totalVal.textContent=data.totalValue;total.append(totalName,totalVal);panel.append(total);
+          if(data.rows.length){const list=document.createElement('div');list.className='kasir-due-list';for(const row of data.rows){const button=document.createElement('button');button.type='button';button.className='kasir-summary-row';button.dataset.kasirSummaryTarget=row.target;button.dataset.kasirSummaryId=row.id;const main=document.createElement('span');main.className='kasir-summary-row-main';const name=document.createElement('span');name.className='kasir-summary-row-title';name.textContent=row.title;const meta=document.createElement('span');meta.className='kasir-summary-row-meta';meta.textContent=row.meta;main.append(name,meta);const value=document.createElement('span');value.className='kasir-summary-row-value';value.textContent=row.value;button.append(main,value);list.append(button)}panel.append(list)}else{const none=document.createElement('div');none.className='kasir-summary-empty';none.textContent=data.empty;panel.append(none)}
+          const foot=document.createElement('p');foot.className='kasir-summary-foot';foot.textContent='Ketuk salah satu baris untuk membuka bagian terkait.';panel.append(foot);overlay.append(panel);overlay.addEventListener('click',event=>{if(event.target===overlay||event.target.closest('[data-kasir-summary-close]'))close()});document.body.append(overlay);closeButton.focus();
+        };
+        const keyFor=card=>{const text=card.textContent.toLocaleLowerCase('id-ID');const found=labels.find(item=>text.includes(item[0].toLocaleLowerCase('id-ID')));return found?.[1]||''};
+        const mark=()=>document.querySelectorAll('.dashboard-kpis .stat').forEach(card=>{const key=keyFor(card);if(!key)return;card.classList.add('kasir-summary-trigger');card.dataset.kasirSummaryKey=key;card.setAttribute('role','button');card.tabIndex=0;card.setAttribute('aria-label',labels.find(item=>item[1]===key)[0]+'. Ketuk untuk melihat rincian.');});
+        document.addEventListener('click',event=>{const card=event.target.closest?.('.dashboard-kpis .stat.kasir-summary-trigger');if(card){event.preventDefault();event.stopImmediatePropagation();window.kasirOpenSummaryDetails(card.dataset.kasirSummaryKey);return}if(event.target.closest?.('[data-kasir-summary-close]')||event.target.id==='kasir-summary-overlay'){close();return}const row=event.target.closest?.('[data-kasir-summary-target]');if(!row)return;const target=row.dataset.kasirSummaryTarget,id=row.dataset.kasirSummaryId;close();if(target==='staff'){const person=(db.staff||[]).find(item=>item.id===id);if(!person)return;staffViewId=person.id;staffDepartmentView=String(person.department||'');page='staff';modal=null;render()}else if(target==='inventory'){const product=(db.products||[]).find(item=>item.id===id);page='products';inventorySection='goods';inventoryQuery=product?.name||'';inventoryLowOnly=false;inventoryCategory='';modal=null;render()}else{page='recipes';recipeTab='production';modal=null;render()}},true);
+        document.addEventListener('keydown',event=>{const card=event.target.closest?.('.dashboard-kpis .stat.kasir-summary-trigger');if(card&&(event.key==='Enter'||event.key===' ')){event.preventDefault();window.kasirOpenSummaryDetails(card.dataset.kasirSummaryKey)}if(event.key==='Escape')close()},true);
+        new MutationObserver(mark).observe(document.body,{childList:true,subtree:true});mark();
+      })();`;
+      doc.head.append(script);script.remove();
+    }
+    function enhanceAppUI(){try{const doc=appFrame.contentDocument;if(!doc?.head||!doc.body)return;if(!doc.getElementById('kasirkita-demo-mobile-theme')){const style=doc.createElement('style');style.id='kasirkita-demo-mobile-theme';style.textContent=appStyle();doc.head.append(style)}const hidden=doc.getElementById('kasirkita-demo-obsolete-staff-menu');if(!hidden){const style=doc.createElement('style');style.id='kasirkita-demo-obsolete-staff-menu';style.textContent='button[data-action="staff-department"][data-department="Pembuatan Bensol"],button[data-action="staff-department"][data-department="Staf Bengkel"]{display:none!important}';doc.head.append(style)}const input=doc.querySelector('input[name="staffDepartment"]');if(input&&input.placeholder==='Contoh: Staf Bengkel')input.placeholder='Contoh: Tukang Sol';const root=doc.querySelector('.app');if(!root)return;installDueWageShortcut(doc);const buttons=buttonMap(doc);if(!root.querySelector('.mobile-app-nav'))createNav(doc,root,buttons);const anchor=doc.querySelector('.dashboard-finance')||doc.querySelector('.dashboard-kpis')||doc.querySelector('.dashboard-heading');if(anchor&&!doc.querySelector('.mobile-home-menu'))anchor.after(createHomeMenu(doc,buttons));setupMobileActions(doc)}catch{}}
+    const localChanged=migrateLocal();
+    showNotice(localChanged?'Pekerja dari menu lama dipindahkan ke “Tukang Bensol”; riwayatnya tetap tersimpan.':'Membuka KasirKita…');
+    appFrame.addEventListener('load',()=>{enhanceAppUI();try{const doc=appFrame.contentDocument;if(doc?.documentElement&&!doc.documentElement.dataset.kasirkitaObserver){doc.documentElement.dataset.kasirkitaObserver='1';new appFrame.contentWindow.MutationObserver(enhanceAppUI).observe(doc.documentElement,{childList:true,subtree:true})}}catch{}});
+    appFrame.src=source;
+    setTimeout(()=>notice.classList.remove('show'),3500);
+    setInterval(migrateCloud,1800);
+    setInterval(enhanceAppUI,1800);
+  })();
+  </script>
+<script>document.getElementById('demo-reset').addEventListener('click',function(){if(confirm('Kembalikan semua percobaan demo ke data contoh awal? Data usaha asli tidak akan diubah.'))document.getElementById('app').contentWindow.kasirDemoReset();});</script></body>
+</html>

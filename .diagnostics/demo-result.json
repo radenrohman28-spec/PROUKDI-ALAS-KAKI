@@ -13,8 +13,30 @@
       "localEditReloadReset": true,
       "productionStorageUntouched": true,
       "cloudRequests": 0
+    },
+    {
+      "width": 390,
+      "pass": true,
+      "noLogin": true,
+      "sampleProducts": 11,
+      "sampleRecipes": 1,
+      "navigation": true,
+      "localEditReloadReset": true,
+      "productionStorageUntouched": true,
+      "cloudRequests": 0
+    },
+    {
+      "width": 360,
+      "pass": true,
+      "noLogin": true,
+      "sampleProducts": 11,
+      "sampleRecipes": 1,
+      "navigation": true,
+      "localEditReloadReset": true,
+      "productionStorageUntouched": true,
+      "cloudRequests": 0
     }
   ],
-  "success": false,
-  "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ [\n+   'Demo attempted non-demo storage access: key 0',\n+   'Demo attempted non-demo storage access: key 0'\n+ ]\n- []\n\n    at /home/runner/work/PROUKDI-ALAS-KAKI/PROUKDI-ALAS-KAKI/.github/scripts/test-demo.cjs:49:11"
+  "originalAuthenticatedFilesUnchanged": true,
+  "success": true
 }

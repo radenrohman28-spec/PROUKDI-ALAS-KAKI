@@ -1,0 +1,35 @@
+{
+  "kind": "isolated-startup-browser-tests",
+  "liveUserLoginTested": false,
+  "businessDataAccessed": false,
+  "cases": [
+    {
+      "name": "Original blocking CDN reproduces missing login screen",
+      "pass": true,
+      "body": ""
+    },
+    {
+      "name": "Login with external hosts unavailable at 1280px",
+      "pass": true,
+      "storedDataPreserved": true
+    },
+    {
+      "name": "Login with external hosts unavailable at 390px",
+      "pass": true,
+      "storedDataPreserved": true
+    },
+    {
+      "name": "Missing library shows actionable error instead of permanent loading",
+      "pass": true
+    },
+    {
+      "name": "Unresponsive session times out without clearing storage",
+      "pass": true
+    },
+    {
+      "name": "Unresponsive local asset shows recovery button",
+      "pass": true
+    }
+  ],
+  "success": true
+}

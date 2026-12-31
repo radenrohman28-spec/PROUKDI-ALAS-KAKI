@@ -45,7 +45,7 @@ jobs:
           for(const text of ['DEMO TANPA LOGIN','versi 3.2','kasirkita-demo-production-preview-v3',"connect-src 'none'",'direct-and-yield-usage'])A.ok(html.includes(text),text);
           const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];A.equal(scripts.length,3);
           for(const m of scripts){A.ok(!/\bsrc\s*=/i.test(m[1]));new vm.Script(m[2]);}
-          const sandbox={window:{}};vm.createContext(sandbox);vm.runInContext(scripts[0][2],sandbox);vm.runInContext(scripts[1][2],sandbox);const E=sandbox.window.ProductionV2;
+          const sandbox={};sandbox.window=sandbox;vm.createContext(sandbox);vm.runInContext(scripts[0][2],sandbox);vm.runInContext(scripts[1][2],sandbox);const E=sandbox.ProductionV2;
           const recipe=(lines,state=E.seed())=>E.dispatch(state,'saveRecipe',{id:'recipe-upper',name:'Checked mobile recipe',stage:'semi',outputId:'semi-upper',batchQty:1,outputUnit:'kodi',lines,labor:[]});
           let state=recipe([{itemId:'raw-kulit',qty:80,unit:'cm',mode:'direct'}]);let q=E.quote(state,state.recipes[0]);A.equal(q.materials,10400);A.equal(q.lines[0].qtyBase,0.8);A.equal(E.item(state,'raw-kulit').stock,80);
           state=recipe([{itemId:'raw-kulit',qty:1,unit:'meter',mode:'yield',yieldQty:12,yieldUnit:'kodi'}]);q=E.quote(state,state.recipes[0]);A.ok(Math.abs(q.materials-13000/12)<0.000002);A.equal(E.quote(state,state.recipes[0],240).materials,13000);

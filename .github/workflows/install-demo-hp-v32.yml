@@ -1,0 +1,72 @@
+name: Publish reviewed mobile demo v3.2
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/install-demo-hp-v32.yml'
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: kasirkita-mobile-demo-v32
+  cancel-in-progress: false
+jobs:
+  install-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      DEMO_SHA256: 59b94f785f6377f5c95da1acbc932f2207c3c5eaf4730a3859602a640df7d67d
+      DEMO_SOURCE: 'https://storage.googleapis.com/chatnow-production-workspace/chat-artifacts/ywDcEaECbjY3t7Oi4zbNBgyAdQ23/01A2C403-C0BB-77D7-93E9-42352A8BD55F/01A2CA4A-94BF-779D-9193-9429DE00A3F0/kasirkita-demo-hp.html?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=1020368118318-compute%40developer.gserviceaccount.com%2F20261231%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261231T041223Z&X-Goog-Expires=3600&X-Goog-SignedHeaders=host&X-Goog-Signature=9a1bd7167bca2560f69bbdfd2ec7f79b3085e34e216df11936d0cc5fa071dd980fd1eec66a72501b096816a9299f15664ef3819d220be5f559de86347447bc878f3db892ba0163fd7662d355bc742ada68bb47c4b99d0175dc3fed476d67e400e05f788a1133a78aed0a5a7a39525782906b3e0dc071703ac3a5111d1c8ed20e251ed0c9329b087310a24773849114aeeb632d220904a54b2f60947b31d32af68b26b49643ac9786089a21045adbc3ddeba0823a689c011813358ebf9a0bed1b8fb0f11e22b1c39e38906621436b934ba6f800d26c64fc491702c8177aeefcd44c97bc746bd3b3f6bf4287026a6e79624fbef4e32c672f6893aa624047284d35'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Retrieve reviewed build, or reuse identical committed copy
+        shell: bash
+        run: |
+          if [ -f demo-produksi-v32.html ] && [ "$(sha256sum demo-produksi-v32.html | cut -d ' ' -f1)" = "$DEMO_SHA256" ]; then
+            cp demo-produksi-v32.html /tmp/kasirkita-reviewed-v32.html
+          else
+            curl --fail --location --silent --show-error --retry 2 --max-time 60 "$DEMO_SOURCE" -o /tmp/kasirkita-reviewed-v32.html
+          fi
+          printf '%s  %s\n' "$DEMO_SHA256" /tmp/kasirkita-reviewed-v32.html | sha256sum --check
+      - name: Verify build, recipe math, and original-app preservation
+        run: |
+          node <<'NODE'
+          const fs=require('fs'),vm=require('vm'),crypto=require('crypto'),A=require('assert/strict'),cp=require('child_process');
+          const digest=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+          const untouched=['kasirkita-app-original.html','index (1).html','demo.html','demo-app.html'];
+          const originals=Object.fromEntries(untouched.map(p=>[p,digest(p)]));
+          const bytes=fs.readFileSync('/tmp/kasirkita-reviewed-v32.html'),html=bytes.toString('utf8');
+          A.equal(crypto.createHash('sha256').update(bytes).digest('hex'),process.env.DEMO_SHA256);
+          A.equal(bytes.length,85518);
+          for(const text of ['DEMO TANPA LOGIN','versi 3.2','kasirkita-demo-production-preview-v3',"connect-src 'none'",'direct-and-yield-usage'])A.ok(html.includes(text),text);
+          const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];A.equal(scripts.length,3);
+          for(const m of scripts){A.ok(!/\bsrc\s*=/i.test(m[1]));new vm.Script(m[2]);}
+          const sandbox={window:{}};vm.createContext(sandbox);vm.runInContext(scripts[0][2],sandbox);vm.runInContext(scripts[1][2],sandbox);const E=sandbox.window.ProductionV2;
+          const recipe=(lines,state=E.seed())=>E.dispatch(state,'saveRecipe',{id:'recipe-upper',name:'Checked mobile recipe',stage:'semi',outputId:'semi-upper',batchQty:1,outputUnit:'kodi',lines,labor:[]});
+          let state=recipe([{itemId:'raw-kulit',qty:80,unit:'cm',mode:'direct'}]);let q=E.quote(state,state.recipes[0]);A.equal(q.materials,10400);A.equal(q.lines[0].qtyBase,0.8);A.equal(E.item(state,'raw-kulit').stock,80);
+          state=recipe([{itemId:'raw-kulit',qty:1,unit:'meter',mode:'yield',yieldQty:12,yieldUnit:'kodi'}]);q=E.quote(state,state.recipes[0]);A.ok(Math.abs(q.materials-13000/12)<0.000002);A.equal(E.quote(state,state.recipes[0],240).materials,13000);
+          state=E.dispatch(state,'start',{recipeId:'recipe-upper',qty:12,unit:'kodi',assignments:[]});A.equal(E.item(state,'raw-kulit').stock,79);
+          state=E.dispatch(E.seed(),'purchase',{supplier:'Checked sample supplier',lines:[{newMaterial:{name:'Checked kg material',baseUnit:'kg',purchasePrice:50000,units:[]},qty:2}]});const kg=state.items[state.items.length-1];A.equal(kg.stock,2);A.equal(E.factor(state,kg,'gram'),0.001);
+          const redirect='<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url=./demo-produksi-v32.html"><title>Demo KasirKita v3.2</title></head><body><p>Membuka demo KasirKita terbaru... <a href="./demo-produksi-v32.html">Buka demo tanpa login</a></p><script>window.location.replace("./demo-produksi-v32.html");</script></body></html>';
+          const oldIndex=fs.readFileSync('index.html','utf8');if(oldIndex!==redirect)A.equal(cp.execFileSync('git',['hash-object','index.html'],{encoding:'utf8'}).trim(),'f96f4cc3386d9b26f499954feb1c3a07e054a124','Homepage changed since review; do not overwrite');
+          fs.writeFileSync('demo-produksi-v32.html',bytes);fs.writeFileSync('index.html',redirect);
+          A.deepEqual(Object.fromEntries(untouched.map(p=>[p,digest(p)])),originals);
+          fs.mkdirSync('.diagnostics',{recursive:true});fs.writeFileSync('.diagnostics/demo-hp-v32.json',JSON.stringify({version:'3.2',sha256:process.env.DEMO_SHA256,entry:'demo-produksi-v32.html',sourceBytes:bytes.length,checks:{scriptsParse:true,direct80cm:true,yield1meter12kodi:true,scaledStock:true,newMaterialPurchase:true,kgGram:true,originalAppsUnchanged:true,cloudDisabled:true},originals},null,2)+'\n');
+          console.log('Verified v3.2. Only the homepage, new isolated demo and diagnostic report will be committed.');
+          NODE
+      - name: Commit only verified mobile demo files
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html demo-produksi-v32.html .diagnostics/demo-hp-v32.json
+          git diff --cached --quiet || git commit -m 'Publish isolated KasirKita v3.2 demo for phone access'
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - name: Publish updated GitHub Pages site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent

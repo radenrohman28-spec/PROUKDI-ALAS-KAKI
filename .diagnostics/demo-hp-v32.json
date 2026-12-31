@@ -1,0 +1,22 @@
+{
+  "version": "3.2",
+  "sha256": "59b94f785f6377f5c95da1acbc932f2207c3c5eaf4730a3859602a640df7d67d",
+  "entry": "demo-produksi-v32.html",
+  "sourceBytes": 85518,
+  "checks": {
+    "scriptsParse": true,
+    "direct80cm": true,
+    "yield1meter12kodi": true,
+    "scaledStock": true,
+    "newMaterialPurchase": true,
+    "kgGram": true,
+    "originalAppsUnchanged": true,
+    "cloudDisabled": true
+  },
+  "originals": {
+    "kasirkita-app-original.html": "7d7f6cb8d0ef67b4cff2be552ace204493f433cad09ee79507da00b3440d6c2b",
+    "index (1).html": "7c49a688be0386f1b720f0f3882958183f12152d3efb011f3eb38a8fc8cf0313",
+    "demo.html": "4f62fa83616d899145db88e6f3da9d92aa4196da161ce45006559886d6984d5c",
+    "demo-app.html": "5e0bccf8e0bdc0fb25f9d0f9c18229357de083efb549fcdbe0a70ea74623d570"
+  }
+}

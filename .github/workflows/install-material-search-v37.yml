@@ -1,0 +1,106 @@
+name: Install reviewed material search v3.7
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/install-material-search-v37.yml']
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: kasirkita-demo-upgrade
+  cancel-in-progress: false
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      BEFORE: 7ea34c2cc600fc24fb558d03fd4ce3c1af1e3e4f8f198ce60d82ba48c2aecc0a
+      AFTER: 567230a5a58bc8a6eaa95296d22b364ef498d527c57b82ebf9718ee13b780ee2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install verified UI-only material search without resetting data
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto'),z=require('node:zlib'),vm=require('node:vm'),assert=require('node:assert/strict'),cp=require('node:child_process');
+          const {addon}=JSON.parse(z.gunzipSync(Buffer.from(`
+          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
+          `,'base64')).toString('utf8'));
+          const file='demo-produksi-v32.html',source=fs.readFileSync(file,'utf8'),sha=s=>crypto.createHash('sha256').update(s).digest('hex');
+          assert.ok([process.env.BEFORE,process.env.AFTER].includes(sha(source)),'App changed since review; refusing to overwrite.');
+          let html=source;
+          if(sha(source)===process.env.BEFORE){
+           const marker="pv35Boot();render();document.getElementById('reset')";
+           for(const [old,value]of [['<title>KasirKita · Produksi v3.6</title>','<title>KasirKita · Produksi v3.7</title>'],['appVersion:3.6','appVersion:3.7'],[marker,addon+'\n'+marker]]){
+            assert.equal(html.split(old).length,2,'Expected exactly one reviewed source match.');html=html.replace(old,()=>value);
+           }
+          }
+          assert.equal(sha(html),process.env.AFTER,'Output differs from reviewed release.');
+          const scripts=s=>[...s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]),before=scripts(source),after=scripts(html);
+          assert.equal(after.length,3);after.forEach(script=>new vm.Script(script));assert.deepEqual(after.slice(0,2),before.slice(0,2),'Core accounting changed.');
+          for(const token of ['kasirkita-demo-production-preview-v3','master-before-recipe','validated-backup-restore','kodi-base-materials','trade-credit-partial-payments','searchable-purchase-materials','searchable-recipe-materials',"connect-src 'none'"])assert.ok(html.includes(token),'Missing existing feature: '+token);
+          assert.ok(!addon.includes('E.dispatch=')&&!addon.includes('localStorage.setItem'),'Search patch must not mutate data or accounting.');
+          fs.writeFileSync(file,html);
+          const changed=cp.execFileSync('git',['diff','--name-only'],{encoding:'utf8'}).trim().split('\n').filter(Boolean);assert.ok(changed.every(x=>x===file),'Unrelated app change detected.');
+          console.log('PASS: exact reviewed v3.7, scripts parse, unchanged accounting and storage key, search only.');
+          NODE
+      - name: Commit standalone app only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- demo-produksi-v32.html
+          git diff --cached --quiet || git commit -m 'KasirKita v3.7: searchable materials in purchases and recipes'
+          git push origin HEAD:main
+      - name: Publish updated GitHub Pages site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
+          echo 'Reviewed v3.7 material search installed; no resets, cloud, login or other app changes.' >> "$GITHUB_STEP_SUMMARY"

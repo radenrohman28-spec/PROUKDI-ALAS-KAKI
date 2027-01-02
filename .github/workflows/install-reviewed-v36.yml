@@ -1,0 +1,71 @@
+name: Install reviewed KasirKita v3.6
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/install-reviewed-v36.yml']
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: kasirkita-demo-upgrade
+  cancel-in-progress: false
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      BEFORE: 12f2c85b46acd07df987b6b9d10e9a6492ed3fa8916db8f13178a44125f9c21a
+      AFTER: 7ea34c2cc600fc24fb558d03fd4ce3c1af1e3e4f8f198ce60d82ba48c2aecc0a
+      REVIEWED_SOURCE: 'https://storage.googleapis.com/chatnow-production-workspace/chat-artifacts/ywDcEaECbjY3t7Oi4zbNBgyAdQ23/01A2C403-C0BB-77D7-93E9-42352A8BD55F/01A2D6B0-7D10-7263-B4B7-AAD5AD36CEA5/kasirkita-update-v36/demo-produksi-v32.html?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=1020368118318-compute%40developer.gserviceaccount.com%2F20270102%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20270102T140025Z&X-Goog-Expires=3600&X-Goog-SignedHeaders=host&X-Goog-Signature=75b2246921938040b380443a32022dc04722018a1792fbfdc52ffa0bb9af2947fa1a3999f2bdf3471660d47ea2092e07f10f540d437cc1df27aeaf8cf99b0ccc46f8b05ec566eebc77a2e4822244168e81b8e528855330d80270611b99d8a5eaf0968f8adab8ec50e2a4dc5e2ee92ddc7774ecde1feb11eb40c03b9df8000ffce6c7e7e08d4cce41445b491b2ce2da3086926c69f00c99d5612f819fd9a5e3a6326d8b5c5e6d1f4783db216bdb79c41bbfa66600f31b6464c1590bd7fe86c613e475282152b598ba6abd3cb05064ec35ef97b6e5d992401774855075091bc15b6f4df2832026747db7102f96eb66be06d2b819f5d354e850ce137b419b8bacec'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Retrieve exact reviewed standalone app without overwriting newer code
+        run: |
+          current=$(sha256sum demo-produksi-v32.html | cut -d ' ' -f1)
+          if [ "$current" = "$AFTER" ]; then
+            cp demo-produksi-v32.html /tmp/kasirkita-reviewed-v36.html
+          elif [ "$current" = "$BEFORE" ]; then
+            curl --fail --location --silent --show-error --retry 1 --max-time 60 "$REVIEWED_SOURCE" -o /tmp/kasirkita-reviewed-v36.html
+          else
+            echo 'App changed since review; refusing to overwrite.' >&2
+            exit 1
+          fi
+          printf '%s  %s\n' "$AFTER" /tmp/kasirkita-reviewed-v36.html | sha256sum --check
+      - name: Verify preserved core, independent stock and accounting before installation
+        run: |
+          node <<'NODE'
+          'use strict';
+          const fs=require('node:fs'),vm=require('node:vm'),A=require('node:assert/strict'),cp=require('node:child_process');
+          const html=fs.readFileSync('/tmp/kasirkita-reviewed-v36.html','utf8'),old=fs.readFileSync('demo-produksi-v32.html','utf8'),extract=x=>[...x.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]),scripts=extract(html),before=extract(old);
+          A.equal(scripts.length,3);for(const s of scripts)new vm.Script(s);A.equal(scripts[0],before[0]);A.equal(scripts[1],before[1]);
+          const c={console};c.window=c;vm.createContext(c);scripts.slice(0,2).forEach(s=>vm.runInContext(s,c));c.PV=c.ProductionV2;
+          for(const [a,b]of [['/* KasirKita v3.3:','const pv33Style='],['/* KasirKita v3.4:','const pv34Style='],['/* v3.5: stock-counts','/* v3.5: start from'],['/* v3.6: master-first','/* v3.6: preserve']]){const s=scripts[2],x=s.indexOf(a),y=s.indexOf(b);A.ok(x>0&&y>x);vm.runInContext(s.slice(x,y),c);}
+          const E=c.PV,seed=E.seed(),raw=JSON.stringify(seed.items.filter(i=>i.type==='raw'));
+          for(const type of ['semi','finished']){let s=E.dispatch(seed,'registerStockItem',{type,name:'Stok fisik lama '+type}),key=s.items.at(-1).id;s=E.dispatch(s,'openingStock',{itemId:key,actual:5,unit:'kodi',unitCost:72000,note:'Stok sebelum aplikasi',confirmOpening:true});A.equal(E.item(s,key).stock,100);s=E.dispatch(s,'opname',{itemId:key,actual:60,expected:100,note:'Hitung ulang fisik'});A.equal(JSON.stringify(s.items.filter(i=>i.type==='raw')),raw);A.equal(s.jobs.length,0);A.equal(s.earnings.length,0);A.equal(E.report(s).cashChange,0);A.equal(E.report(s).opname,144000);A.equal(JSON.stringify(E.validateBackup({productionV2:s}).productionV2),JSON.stringify(s));}
+          let s=E.dispatch(seed,'registerStockItem',{type:'semi',name:'Upper nama dulu'}),key=s.items.at(-1).id,items=JSON.stringify(s.items);s=E.dispatch(s,'saveRecipe',{stage:'semi',outputId:key,name:'Kalkulasi menyusul',batchQty:1,outputUnit:'kodi',lines:[{itemId:'raw-kulit',qty:4,unit:'meter'}],labor:[]});A.equal(JSON.stringify(s.items),items);
+          const p=E.dispatch(seed,'purchase',{lines:[{itemId:'raw-sol',qty:5,unit:'kodi',price:72000}],paymentMode:'credit',initialPaid:60000,dueDate:E.today()});A.equal(p.purchases.at(-1).total,360000);A.equal(E.report(p).purchaseCash,60000);A.equal(E.report(p).tradePayable,300000);
+          const v=E.dispatch(p,'voidTransaction',{kind:'purchase',txId:p.purchases.at(-1).id,reason:'Salah input uji',confirmReturn:true,cancelCashMode:'entryError'});A.equal(E.report(v).cashChange,0);A.equal(E.report(v).tradePayable,0);A.equal(v.purchases.length,1);A.equal(v.purchases[0].voided,true);
+          let q=E.dispatch(seed,'start',{recipeId:'recipe-upper',qty:20,assignments:['worker-ani']});q=E.dispatch(q,'qualityReceive',{jobId:q.jobs[0].id,qty:2,quality:'rework',wagePolicy:'earned',note:'Hak upah tetap diakui'});A.equal(E.item(q,'semi-upper').stock,40);A.equal(E.ledger(q,'worker-ani').pieceEarned,3000);E.validateBackup({productionV2:q});A.throws(()=>E.validateBackup({productionV2:{}}));
+          for(const value of ['kasirkita-demo-production-preview-v3','vertical-sidebar','purchase-receipt','kodi-base-materials','validated-backup-restore','master-before-recipe','trade-credit-partial-payments','quality-rework-scrap',"connect-src 'none'"])A.ok(html.includes(value),'Required feature: '+value);
+          fs.writeFileSync('demo-produksi-v32.html',html);const changed=cp.execFileSync('git',['diff','--name-only'],{encoding:'utf8'}).trim().split('\n').filter(Boolean);A.ok(changed.every(x=>x==='demo-produksi-v32.html'),'Unrelated change detected.');
+          console.log('PASS: exact reviewed app, unchanged core, independent opening/opname/recipes, trade cash, audited reversal, wages and backups.');
+          NODE
+      - name: Commit only the standalone production demo
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- demo-produksi-v32.html
+          git diff --cached --quiet || git commit -m 'KasirKita v3.6: independent stock, backups, audited corrections, trade and quality'
+          git push origin HEAD:main
+      - name: Request updated GitHub Pages publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
+          echo 'Reviewed v3.6 committed. Same data key. No resets, cloud, login, or other app changes.' >> "$GITHUB_STEP_SUMMARY"

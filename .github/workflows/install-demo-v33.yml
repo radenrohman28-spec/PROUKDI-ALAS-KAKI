@@ -1,0 +1,98 @@
+name: Install reviewed production demo v3.3
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/install-demo-v33.yml'
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: kasirkita-demo-v33
+  cancel-in-progress: false
+jobs:
+  install-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      BASE_SHA256: 59b94f785f6377f5c95da1acbc932f2207c3c5eaf4730a3859602a640df7d67d
+      DEMO_SHA256: bd1eaedcfef734c24882de2d033374fc75c7ab39f3ffe5612348acf3db4b7f32
+      DEMO_SOURCE: 'https://storage.googleapis.com/chatnow-production-workspace/chat-artifacts/ywDcEaECbjY3t7Oi4zbNBgyAdQ23/01A2C403-C0BB-77D7-93E9-42352A8BD55F/01A2D384-B6B5-7E37-BFA1-F3B350B4DD42/kasirkita-update-v33/demo-produksi-v32.html?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=1020368118318-compute%40developer.gserviceaccount.com%2F20270101%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20270101T231345Z&X-Goog-Expires=3600&X-Goog-SignedHeaders=host&X-Goog-Signature=3fdbc2b8b7d52ab6ddcbfe0c5dd66d2c447c5f1fb02f7c6dec23cba77df735e9332ab16f04aa9330afeb2a2d5f8152845ffd5eaf7867f8ba4df2a55f04e0a7404b9c8040d0bb1fc93e862276b202fc97841d12af41562d2c53ec30032491cd1f9254bc025a06d40221ebe9cd2ff4ff49048a3e7ff33c07a74c7477d6a01004568cdd9c2416f4fc59fc06b0b4c5c6d0bf9489511ce3a8438e471c517028bc91c5f8e9db5611470addc32f9fe736c016396c53eff82184cc8da80b33049a2854d1be67ebe4d4a6252645d45849ee49ba3a7ad3a488e15a7564a047b8a5cd7cf0b186cb5f8b34215ed156bc62f68efdd72490eef8aeafa1537655556f61fa334f99'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Retrieve reviewed standalone file without overwriting newer changes
+        run: |
+          current=$(sha256sum demo-produksi-v32.html | cut -d ' ' -f1)
+          if [ "$current" != "$BASE_SHA256" ] && [ "$current" != "$DEMO_SHA256" ]; then
+            echo 'Demo changed since review; stop instead of overwriting.' >&2
+            exit 1
+          fi
+          if [ "$current" = "$DEMO_SHA256" ]; then
+            cp demo-produksi-v32.html /tmp/kasirkita-reviewed-v33.html
+          else
+            curl --fail --location --silent --show-error --retry 2 --max-time 60 "$DEMO_SOURCE" -o /tmp/kasirkita-reviewed-v33.html
+          fi
+          printf '%s  %s\n' "$DEMO_SHA256" /tmp/kasirkita-reviewed-v33.html | sha256sum --check
+      - name: Verify original accounting and requested features before writing
+        run: |
+          node <<'NODE'
+          'use strict';
+          const fs=require('node:fs'),vm=require('node:vm'),A=require('node:assert/strict'),cp=require('node:child_process');
+          const html=fs.readFileSync('/tmp/kasirkita-reviewed-v33.html','utf8');
+          const scripts=[...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+          A.equal(scripts.length,3);
+          for(const m of scripts){A.ok(!/\bsrc\s*=/i.test(m[1]));new vm.Script(m[2]);}
+          for(const text of ['versi 3.3','Belum Beres','Sudah Beres','user-named-stock-variants','buyer-delivery-note-png',"connect-src 'none'",'kasirkita-demo-production-preview-v3']) A.ok(html.includes(text),text);
+          const original=fs.readFileSync('demo-produksi-v32.html','utf8');
+          const oldScripts=[...original.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+          A.equal(scripts[0][2],oldScripts[0][2],'Original production engine must remain byte-for-byte unchanged');
+          A.equal(scripts[1][2],oldScripts[1][2],'Original accounting extensions must remain byte-for-byte unchanged');
+          const featureStart=scripts[2][2].indexOf('/* KasirKita v3.3:');
+          const featureEnd=scripts[2][2].indexOf('const pv33Style=',featureStart);
+          A.ok(featureStart>=0&&featureEnd>featureStart);
+          const context={console};context.window=context;vm.createContext(context);
+          vm.runInContext(scripts[0][2],context);vm.runInContext(scripts[1][2],context);context.PV=context.ProductionV2;
+          vm.runInContext(scripts[2][2].slice(featureStart,featureEnd),context);
+          const E=context.PV;let s=E.seed();
+          const seedJSON=JSON.stringify(s),seedReport=JSON.stringify(E.report(s));
+          A.equal(E.variants(s,'raw').length,0);A.equal(E.variants(s,'semi').length,0);
+          s=E.dispatch(s,'addVariant',{type:'raw',name:'User verification group'});const rawId=s.variants[0].id;
+          s=E.dispatch(s,'addVariant',{type:'semi',name:'User verification semi group'});const semiId=s.variants[1].id;
+          s=E.dispatch(s,'setItemVariant',{itemId:'raw-kulit',variantId:rawId});
+          s=E.dispatch(s,'setItemVariant',{itemId:'raw-sol',variantId:rawId});
+          s=E.dispatch(s,'setItemVariant',{itemId:'semi-upper',variantId:semiId});
+          A.equal(E.item(s,'raw-kulit').stock,80);A.equal(E.item(s,'raw-sol').stock,200);A.equal(JSON.stringify(E.report(s)),seedReport);
+          const unchanged=JSON.stringify(s);A.throws(()=>E.dispatch(s,'setItemVariant',{itemId:'raw-kulit',variantId:semiId}));A.equal(JSON.stringify(s),unchanged);
+          s=E.dispatch(s,'purchase',{lines:[{newMaterial:{name:'Verified new material',baseUnit:'kg',purchasePrice:10000,units:[],variantId:rawId},qty:2}]});A.equal(s.items[s.items.length-1].stock,2);A.equal(s.items[s.items.length-1].variantId,rawId);
+          s=E.dispatch(s,'advance',{employeeId:'worker-ani',amount:15000});
+          s=E.dispatch(s,'start',{recipeId:'recipe-upper',qty:20,unit:'pasang',assignments:['worker-ani']});const jobId=s.jobs[0].id;
+          for(const [qty,done] of [[6,6],[4,10],[10,20]]){s=E.dispatch(s,'complete',{jobId,qty,unit:'pasang'});A.equal(s.jobs[0].doneQty,done);A.equal(E.isJobComplete(s.jobs[0]),done===20);}
+          A.equal(s.jobs[0].completions.length,3);A.equal(s.earnings.length,3);A.equal(s.payments.length,1);A.equal(E.ledger(s,'worker-ani').pieceEarned,30000);A.equal(E.ledger(s,'worker-ani').pieceDue,15000);
+          s=E.dispatch(s,'sale',{customer:'Verified buyer',lines:[{itemId:'finished-rona',qty:0.5,unit:'kodi'}]});const sale=s.sales[s.sales.length-1],beforeNote=JSON.stringify(s),note=E.deliveryNote(s,sale.id);
+          A.equal(sale.cogs,146000);A.equal(note.total,300000);A.equal(note.lines[0].qty,0.5);A.equal(note.lines[0].unit,'kodi');
+          A.equal(Object.keys(note).join(','),'number,date,customer,lines,total');A.equal(Object.keys(note.lines[0]).join(','),'name,variantName,qty,unit,unitPrice,value');A.ok(!/cogs|unitCost|avgCost|wages|earnings|146000/.test(JSON.stringify(note)));A.equal(JSON.stringify(s),beforeNote);
+          const raw=fs.readFileSync('/tmp/kasirkita-reviewed-v33.html');
+          fs.writeFileSync('demo-produksi-v32.html',raw);
+          A.equal(cp.execFileSync('git',['diff','--name-only'],{encoding:'utf8'}).trim().split('\n').filter(Boolean).filter(p=>p!=='demo-produksi-v32.html').length,0,'Only the standalone demo may change');
+          console.log('PASS: original accounting unchanged; variants separate; staged completion and wages; buyer-note cost isolation; only demo file changed.');
+          NODE
+      - name: Commit only the reviewed standalone demo
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- demo-produksi-v32.html
+          git diff --cached --quiet || git commit -m 'Update demo v3.3: staged jobs, custom variants and buyer delivery notes'
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - name: Request publication of updated GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
+          echo 'Verified demo v3.3 committed; Pages publication requested. No cloud/authentication or other app files changed.' >> "$GITHUB_STEP_SUMMARY"

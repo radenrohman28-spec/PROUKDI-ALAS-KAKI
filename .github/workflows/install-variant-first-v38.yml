@@ -1,0 +1,84 @@
+name: Install reviewed variant-first Kalkulasi v3.8
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/install-variant-first-v38.yml']
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: kasirkita-demo-upgrade
+  cancel-in-progress: false
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      BEFORE: 567230a5a58bc8a6eaa95296d22b364ef498d527c57b82ebf9718ee13b780ee2
+      AFTER: 971be5f9716b57005262693865c4e67d6d8e5934a2da623cd7f1bc0b32f0a0d5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install verified UI-only variant-first recipe picker
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto'),z=require('node:zlib'),vm=require('node:vm'),A=require('node:assert/strict'),cp=require('node:child_process');
+          const addon=z.gunzipSync(Buffer.from(`
+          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
+          `,'base64')).toString('utf8'),file='demo-produksi-v32.html',source=fs.readFileSync(file,'utf8'),sha=s=>crypto.createHash('sha256').update(s).digest('hex');
+          A.ok([process.env.BEFORE,process.env.AFTER].includes(sha(source)),'App changed since review; refusing to overwrite.');let html=source;
+          if(sha(source)===process.env.BEFORE){
+           const marker="pv35Boot();render();document.getElementById('reset')";
+           for(const [old,value]of [['<title>KasirKita · Produksi v3.7</title>','<title>KasirKita · Produksi v3.8</title>'],['appVersion:3.7','appVersion:3.8'],[marker,addon+'\n'+marker]]){A.equal(html.split(old).length,2,'Expected one reviewed match.');html=html.replace(old,()=>value);}
+          }
+          A.equal(sha(html),process.env.AFTER,'Output differs from reviewed release.');const scripts=s=>[...s.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]),before=scripts(source),after=scripts(html);
+          A.equal(after.length,3);after.forEach(s=>new vm.Script(s));A.deepEqual(after.slice(0,2),before.slice(0,2),'Accounting core changed.');
+          for(const token of ['kasirkita-demo-production-preview-v3','master-before-recipe','validated-backup-restore','kodi-base-materials','searchable-purchase-materials','searchable-recipe-materials','variant-first-recipe-materials',"connect-src 'none'"])A.ok(html.includes(token),'Required feature missing: '+token);
+          A.ok(!addon.includes('E.dispatch=')&&!addon.includes('localStorage.setItem'),'Variant patch must be UI only.');fs.writeFileSync(file,html);
+          const changed=cp.execFileSync('git',['diff','--name-only'],{encoding:'utf8'}).trim().split('\n').filter(Boolean);A.ok(changed.every(x=>x===file),'Unrelated file changed.');console.log('PASS exact reviewed v3.8; core accounting unchanged, no reset or migration.');
+          NODE
+      - name: Commit only the standalone demo
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- demo-produksi-v32.html
+          git diff --cached --quiet || git commit -m 'KasirKita v3.8: variant-first material picker in Kalkulasi'
+          git push origin HEAD:main
+      - name: Publish updated GitHub Pages site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
+          echo 'Reviewed v3.8 installed. No data reset, migration, accounting, cloud, login or other app changes.' >> "$GITHUB_STEP_SUMMARY"
